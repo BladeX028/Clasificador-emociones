@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Clasificador de Emociones</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #2196F3, #21CBF3);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+
+        .card {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0px 10px 30px rgba(0,0,0,0.2);
+            text-align: center;
+            width: 360px;
+        }
+
+        h1 {
+            color: #2196F3;
+        }
+
+        input {
+            display: none;
+        }
+
+        label, button {
+            display: inline-block;
+            padding: 10px 15px;
+            background: #2196F3;
+            color: white;
+            border-radius: 10px;
+            cursor: pointer;
+            margin: 5px;
+            border: none;
+        }
+
+        button:hover, label:hover {
+            background: #1976D2;
+        }
+
+        .image-container {
+            width: 224px;
+            height: 224px;
+            margin: 20px auto;
+            border-radius: 15px;
+            overflow: hidden;
+            background: #eee;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        video, img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+
+        video {
+            display: none;
+        }
+
+        img {
+            display: none;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 5px solid #ddd;
+            border-top: 5px solid #2196F3;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            display: none;
+            margin: 20px auto;
+        }
+
+        @keyframes spin {
+            100% { transform: rotate(360deg); }
+        }
+
+        #result {
+            font-size: 20px;
+            margin-top: 10px;
+            font-weight: bold;
+        }
+
+        .emoji {
+            font-size: 40px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="card">
+    <h1>🎭 Clasificador de Emociones</h1>
+
+    <label for="imageUpload">📷 Subir Imagen</label>
+    <input type="file" id="imageUpload" accept="image/*">
+
+    <button onclick="startCamera()">🎥 Activar Cámara</button>
+    <button onclick="stopCamera()">⛔ Detener Cámara</button>
+
+    <div class="image-container">
+        <video id="webcam" autoplay playsinline></video>
+        <img id="preview">
+    </div>
+
+    <div class="spinner" id="spinner"></div>
+
+    <div id="result"></div>
+</div>
+
+<script>
+const URL_MODEL = "model/";
+
+let model;
+let webcamStream = null;
+let predicting = false;
+
+// Cargar modelo
+async function init() {
+    model = await tmImage.load(URL_MODEL + "model.json", URL_MODEL + "metadata.json");
+}
+init();
+
+// Emojis
+function getEmoji(emotion) {
+    emotion = emotion.toLowerCase();
+    if (emotion.includes("feliz")) return "😄";
+    if (emotion.includes("triste")) return "😢";
+    if (emotion.includes("enojado")) return "😡";
+    if (emotion.includes("asustado")) return "😨";
+    return "🤔";
+}
+
+// 📷 SUBIR IMAGEN
+document.getElementById("imageUpload").addEventListener("change", function(event) {
+
+    stopCamera();
+
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const img = document.getElementById("preview");
+    const result = document.getElementById("result");
+
+    img.src = window.URL.createObjectURL(file);
+    img.style.display = "block";
+    document.getElementById("webcam").style.display = "none";
+
+    img.onload = async () => {
+        predict(img);
+    };
+});
+
+// 🎥 ACTIVAR CÁMARA
+async function startCamera() {
+    const video = document.getElementById("webcam");
+    const img = document.getElementById("preview");
+
+    img.style.display = "none";
+    video.style.display = "block";
+
+    webcamStream = await navigator.mediaDevices.getUserMedia({ video: true });
+    video.srcObject = webcamStream;
+
+    predicting = true;
+    loop();
+}
+
+// ⛔ DETENER CÁMARA
+function stopCamera() {
+    predicting = false;
+
+    if (webcamStream) {
+        webcamStream.getTracks().forEach(track => track.stop());
+    }
+}
+
+// 🔄 LOOP DE PREDICCIÓN
+async function loop() {
+    if (!predicting) return;
+
+    const video = document.getElementById("webcam");
+    await predict(video);
+
+    requestAnimationFrame(loop);
+}
+
+// 🧠 PREDICCIÓN
+async function predict(source) {
+    if (!model) return;
+
+    const spinner = document.getElementById("spinner");
+    const result = document.getElementById("result");
+
+    spinner.style.display = "block";
+
+    const prediction = await model.predict(source);
+
+    let best = prediction[0];
+
+    for (let i = 1; i < prediction.length; i++) {
+        if (prediction[i].probability > best.probability) {
+            best = prediction[i];
+        }
+    }
+
+    spinner.style.display = "none";
+
+    const emoji = getEmoji(best.className);
+
+    result.innerHTML =
+        "<div class='emoji'>" + emoji + "</div>" +
+        best.className + "<br>" +
+        "Confianza: " + (best.probability * 100).toFixed(2) + "%";
+}
+</script>
+
+</body>
+</html>
